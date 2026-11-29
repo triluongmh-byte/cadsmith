@@ -120,7 +120,7 @@ def _render(args) -> int:
 def _web(args) -> int:
     from cadsmith.web.server import serve
 
-    serve(Path(args.dir).expanduser(), args.port, args.printer, git_token=args.git_token)
+    serve(Path(args.dir).expanduser(), args.port, args.printer, git_token=args.git_token, agent_git=args.agent_git)
     return 0
 
 
@@ -175,7 +175,9 @@ def _parser() -> argparse.ArgumentParser:
     dotenv = read_env(Path(".env"))
     web.add_argument("--dir", default=os.environ.get("CADSMITH_HOME") or dotenv.get("CADSMITH_HOME") or "cadsmith-workspace",
                      help="folder holding your projects; defaults to $CADSMITH_HOME. Make it a git repository to sync it")
-    web.set_defaults(git_token=dotenv.get("GITHUB_TOKEN"))
+    # CADSMITH_AGENT_GIT=1 also lets the agent run git, signed in with that token, so it can publish a project.
+    agent_git = os.environ.get("CADSMITH_AGENT_GIT") or dotenv.get("CADSMITH_AGENT_GIT") or ""
+    web.set_defaults(git_token=dotenv.get("GITHUB_TOKEN"), agent_git=agent_git.lower() in ("1", "true", "yes", "on"))
     web.add_argument("--port", type=int, default=8420)
     web.add_argument("--printer", default=DEFAULT_PRINTER, choices=printers)
     web.set_defaults(run=_web)

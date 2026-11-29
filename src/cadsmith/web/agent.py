@@ -40,6 +40,29 @@ of this model with a problem marked, a sketch, or a photo of a real part to matc
 such as a sculpted figure: load it with import_stl from cadsmith.cadlib.meshes, size it to what the user asks,
 and build the printed parts around it (a base, a peg, a mount). Never Read an STL. A mesh can only be moved,
 scaled, unioned and cut, so keep its own shape and do the design work in the parts you build."""
+#: Added to the prompt when the studio lets the agent run git (CADSMITH_AGENT_GIT).
+GIT_PROMPT = """
+
+# Git
+
+Git is the one command you can run, through Bash, and it is signed in to GitHub for the user. Use it only when the
+user asks you to push or publish.
+
+This project folder sits inside the studio's projects repository, which the studio commits and pushes by itself after
+every turn. Never commit, push, pull, reset or add a remote there: a plain `git push` from here would send every
+project and every chat to the remote.
+
+To publish this project to a repository of its own, keep a separate git directory in ./.publish:
+
+    git --git-dir=.publish --work-tree=. init -q -b main        (only when .publish does not exist yet)
+    git --git-dir=.publish --work-tree=. add -f README.md model.py firmware builds/v7/preview.png
+    git --git-dir=.publish --work-tree=. commit -q -m "what changed"
+    git --git-dir=.publish --work-tree=. push https://github.com/owner/repo.git main
+
+Add only what the user wants published. Leave out events.jsonl, session.json and uploads/ unless they ask: the chat
+can hold private things, such as a token. If git does not know who is committing, put
+`-c user.name=cadsmith -c user.email=cadsmith@localhost` right after `git`. When a push is refused, give the user
+git's own message; do not retry with --force unless they ask."""
 GUIDE_FILE = Path(__file__).parent / "design_guide.md"
 CADLIB_DIR = Path(__file__).parent.parent / "cadlib"
 
@@ -88,8 +111,11 @@ def _target(tool_input: dict) -> str:
 class ClaudeAgent:
     """One continuing conversation with Claude Code, restricted to reading and editing files."""
 
-    def __init__(self, workspace: Path, command: list[str] | None = None, session_id: str | None = None):
+    def __init__(self, workspace: Path, command: list[str] | None = None, session_id: str | None = None,
+                 git: bool = False, env: dict[str, str] | None = None):
         self.workspace = workspace
+        self.git = git  # may also run git, with ``env`` signing it in
+        self.env = env
         self.command = command or ["claude"]
         self.session_id = session_id
         self._process: subprocess.Popen | None = None
@@ -98,9 +124,11 @@ class ClaudeAgent:
 
     def _arguments(self) -> list[str]:
         arguments = [*self.command, "-p", "--output-format", "stream-json", "--verbose",
-                     "--permission-mode", "acceptEdits", "--allowedTools", "Read,Edit,Write",
-                     "--disallowedTools", "Bash,WebFetch,WebSearch,Agent", "--setting-sources", "project",
-                     "--strict-mcp-config", "--append-system-prompt", system_prompt()]
+                     "--permission-mode", "acceptEdits",
+                     "--allowedTools", "Read,Edit,Write" + (",Bash(git:*)" if self.git else ""),
+                     "--disallowedTools", ("" if self.git else "Bash,") + "WebFetch,WebSearch,Agent",
+                     "--setting-sources", "project", "--strict-mcp-config",
+                     "--append-system-prompt", system_prompt() + (GIT_PROMPT if self.git else "")]
         if self.session_id:
             arguments += ["--resume", self.session_id]
         return arguments
@@ -133,7 +161,7 @@ class ClaudeAgent:
             arguments[0] = shutil.which(arguments[0]) or arguments[0]
             process = subprocess.Popen(arguments, cwd=self.workspace, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                       bufsize=1)
+                                       bufsize=1, env=self.env)
         except FileNotFoundError:
             return AgentResult(False, f"could not find the {self.command[0]!r} command; install and sign in to Claude Code")
         with self._lock:
