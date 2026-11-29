@@ -22,6 +22,10 @@ cadsmith = "cadsmith.cli:main"
 [dependency-groups]
 dev = ["pytest>=8"]
 
+[tool.uv]
+# Intel Macs: keeps the lock on versions that still ship a macOS x86_64 wheel (nlopt 2.10+ does not).
+required-environments = ["sys_platform == 'darwin' and platform_machine == 'x86_64'"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/cadsmith"]
 
