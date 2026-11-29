@@ -128,6 +128,14 @@ def test_agent_is_restricted_to_editing_files(tmp_path):
     assert "--resume" in ClaudeAgent(tmp_path, session_id="x")._arguments()
 
 
+def test_agent_may_run_git_only_when_the_studio_allows_it(tmp_path):
+    arguments = ClaudeAgent(tmp_path, git=True)._arguments()
+    assert arguments[arguments.index("--allowedTools") + 1] == "Read,Edit,Write,Bash(git:*)"
+    assert "Bash" not in arguments[arguments.index("--disallowedTools") + 1]
+    assert "--git-dir=.publish" in arguments[arguments.index("--append-system-prompt") + 1]
+    assert "--git-dir=.publish" not in ClaudeAgent(tmp_path)._arguments()[-1]
+
+
 def test_tool_lines_use_paths_relative_to_the_workspace(tmp_path):
     seen = []
     line = json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Write", "input": {"file_path": f"{tmp_path}/model.py"}}]}})

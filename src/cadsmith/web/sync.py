@@ -13,7 +13,9 @@ import threading
 from pathlib import Path
 
 GIT_TIMEOUT = 120
-IGNORED = ("*/builds/", "*/session.json", ".trash/", "__pycache__/", "*.pyc")
+IGNORED = ("*/builds/", "*/session.json", "*/.publish/", ".trash/", "__pycache__/", "*.pyc")
+# Git's default 1 MB buffer makes GitHub answer HTTP 400 to a push that carries an uploaded picture or mesh.
+PUSH = ("-c", "http.postBuffer=268435456", "push", "-q")
 # Both computers only ever append to a conversation, so a merge keeps the lines from each.
 ATTRIBUTES = ("*/events.jsonl merge=union",)
 FALLBACK_IDENTITY = ("-c", "user.name=cadsmith", "-c", "user.email=cadsmith@localhost")
@@ -100,10 +102,10 @@ class GitSync:
 
     def _push(self) -> None:
         if self._has_upstream():
-            self._git("push", "-q")
+            self._git(*PUSH)
         elif self._has_remote():
             branch = self._git("branch", "--show-current").stdout.strip()
-            self._git("push", "-q", "-u", "origin", branch)
+            self._git(*PUSH, "-u", "origin", branch)
 
     def _run(self, work):
         if not self.enabled:

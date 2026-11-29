@@ -27,7 +27,7 @@ from cadsmith.stl import StlError, describe_stl
 from cadsmith.web.agent import ClaudeAgent
 from cadsmith.web import slicer as slicer_module
 from cadsmith.web.pipeline import MODEL_FILE, PLATES_FILE, REPORT_FILE
-from cadsmith.web.sync import GitSync, SyncError
+from cadsmith.web.sync import GitSync, SyncError, token_environment
 
 logger = logging.getLogger("cadsmith.web")
 STATIC = Path(__file__).parent / "static"
@@ -199,7 +199,8 @@ def describe_problems(report: dict) -> str:
 
 class Studio:
     def __init__(self, workspace: Path, printer: str = "x1c", agent_command: list[str] | None = None,
-                 on_idle: Callable[["Studio"], None] | None = None):
+                 on_idle: Callable[["Studio"], None] | None = None, agent_git: bool = False,
+                 agent_env: dict[str, str] | None = None):
         self.printer = printer
         self.on_idle = on_idle  # told when a turn ends, so the projects folder can be committed
         self._use_folder(workspace.resolve())
@@ -213,7 +214,7 @@ class Studio:
         self._turn_from = 0  # where the running turn's events start
         self.report = None
         self.error = None
-        self.agent = ClaudeAgent(self.workspace, agent_command, self._load_session())
+        self.agent = ClaudeAgent(self.workspace, agent_command, self._load_session(), git=agent_git, env=agent_env)
         self._restore_latest()
 
     def _use_folder(self, workspace: Path) -> None:
@@ -501,10 +502,12 @@ class Projects:
     """Every project under one folder, each in a folder named after it. The folder name is its id."""
 
     def __init__(self, root: Path, printer: str = "x1c", agent_command: list[str] | None = None,
-                 git_token: str | None = None):
+                 git_token: str | None = None, agent_git: bool = False):
         self.root = root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.printer, self.agent_command = printer, agent_command
+        # An agent allowed to run git gets the same sign-in as the studio's own sync.
+        self.agent_git, self.agent_env = agent_git, token_environment(git_token) if agent_git else None
         self._lock = threading.Lock()
         self._migrate_single_project()
         self.git = GitSync(self.root, git_token)
@@ -546,7 +549,8 @@ class Projects:
                 if path.is_dir() and re.fullmatch(ID_PATTERN, path.name) and ((path / META_FILE).exists() or (path / MODEL_FILE).exists())]
 
     def _open(self, path: Path) -> Studio:
-        return Studio(path, self.printer, self.agent_command, on_idle=self._turn_ended)
+        return Studio(path, self.printer, self.agent_command, on_idle=self._turn_ended, agent_git=self.agent_git,
+                      agent_env=self.agent_env)
 
     def _turn_ended(self, studio: Studio) -> None:
         version = studio.report and studio.report.get("version")
@@ -825,9 +829,10 @@ def create_server(projects: Projects, port: int = DEFAULT_PORT) -> ThreadingHTTP
     return server
 
 
-def serve(root: Path, port: int = DEFAULT_PORT, printer: str = "x1c", git_token: str | None = None) -> None:
+def serve(root: Path, port: int = DEFAULT_PORT, printer: str = "x1c", git_token: str | None = None,
+          agent_git: bool = False) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    projects = Projects(root, printer, git_token=git_token)
+    projects = Projects(root, printer, git_token=git_token, agent_git=agent_git)
     server = create_server(projects, port)
     for studio in list(projects.studios.values()):
         _background(studio.build_initial)

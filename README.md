@@ -112,6 +112,12 @@ GITHUB_TOKEN=ghp_...
 The token is handed to the studio's git commands only: it is not written to git config and not given
 to the agent.
 
+Add `CADSMITH_AGENT_GIT=1` to let the agent run git too, signed in with the same token, so you can ask it
+in the chat to publish a project to a repository of its own. It keeps that in a `.publish` folder inside the
+project and leaves the projects repository to the studio. With it on, the agent can also list, create and
+delete files in the project from the shell, and git itself can run other programs, so this is more than
+file editing: turn it on only for projects and repositories you trust.
+
 The studio pulls when it starts, commits and pushes after every turn, and has a Sync button for
 pulling while it runs. Builds and Claude Code sessions stay on each computer: a pulled model is built
 again there, and the agent gets a recap of the chat instead of its old conversation, so version numbers
