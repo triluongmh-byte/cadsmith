@@ -261,7 +261,7 @@ function addRuling(a,b){const line=new THREE.Line(new THREE.BufferGeometry().set
 function clearRulings(){rulings.forEach(r=>{r.label.remove();r.objs.forEach(o=>{rulerGroup.remove(o);o.geometry.dispose()})});rulings.length=0;dropStart()}
 function dropStart(){if(rulerStart){rulerGroup.remove(rulerStart.dot);rulerStart=null}}
 function undoRuling(){if(rulerStart){dropStart();return true}const r=rulings.pop();if(!r)return false;r.label.remove();r.objs.forEach(o=>rulerGroup.remove(o));return true}
-function setRuler(on){if(on&&noting)setNoting(false);ruling=on;$("ruler").classList.toggle("on",on);$("ruler").setAttribute("aria-pressed",on);view.classList.toggle("ruling",on);hoverDot.visible=false;if(!on)dropStart();renderHint()}
+function setRuler(on){if(on&&noting)setNoting(false);ruling=on;$("ruler").classList.toggle("on",on);$("ruler").setAttribute("aria-pressed",on);view.classList.toggle("ruling",on);hoverDot.visible=false;if(!on)clearRulings();renderHint()}
 $("ruler").onclick=()=>setRuler(!ruling);$("dims").onclick=()=>setDims(!showDims);
 renderer.domElement.addEventListener("pointerdown",e=>{downAt=[e.clientX,e.clientY,e.button]});
 renderer.domElement.addEventListener("pointerup",e=>{if(!(ruling||noting)||!downAt||downAt[2]!==0||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>5)return;const h=pick(e);if(!h)return;
