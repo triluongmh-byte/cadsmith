@@ -63,6 +63,22 @@ Add only what the user wants published. Leave out events.jsonl, session.json and
 can hold private things, such as a token. If git does not know who is committing, put
 `-c user.name=cadsmith -c user.email=cadsmith@localhost` right after `git`. When a push is refused, give the user
 git's own message; do not retry with --force unless they ask."""
+#: Added when the studio lets the agent compile and flash the firmware (CADSMITH_AGENT_FLASH).
+FLASH_COMMANDS = ("arduino-cli", "pio", "platformio")
+FLASH_PROMPT = """
+
+# Flashing the board
+
+You can run arduino-cli, pio and platformio through Bash, to compile the firmware and flash the board the user has
+plugged in. Do it only when the user asks. Use whichever of them is installed.
+
+- The files of the build's PlatformIO project (platformio.ini, include/pins.h, src/main.cpp) are listed with their
+  text under "firmware" in the latest builds/v*/report.json. Write the project you compile under ./firmware/, and
+  keep ./firmware/main.cpp as the one sketch you edit: copy it into the project, never the other way round.
+- Find the port first (`arduino-cli board list` or `pio device list`). With no board there, stop and say so.
+- Compile before you upload. Fix what the compiler reports in main.cpp, and do not upload a sketch that failed.
+- Installing a core or a library downloads a lot: give that command a long timeout.
+- You cannot see the board. After an upload, tell the user what they should see on it, and ask what they do see."""
 GUIDE_FILE = Path(__file__).parent / "design_guide.md"
 CADLIB_DIR = Path(__file__).parent.parent / "cadlib"
 
@@ -112,10 +128,11 @@ class ClaudeAgent:
     """One continuing conversation with Claude Code, restricted to reading and editing files."""
 
     def __init__(self, workspace: Path, command: list[str] | None = None, session_id: str | None = None,
-                 git: bool = False, env: dict[str, str] | None = None):
+                 git: bool = False, env: dict[str, str] | None = None, flash: bool = False):
         self.workspace = workspace
         self.git = git  # may also run git, with ``env`` signing it in
         self.env = env
+        self.flash = flash  # may also compile and flash the firmware
         self.command = command or ["claude"]
         self.session_id = session_id
         self._process: subprocess.Popen | None = None
@@ -123,12 +140,14 @@ class ClaudeAgent:
         self.stopped = False
 
     def _arguments(self) -> list[str]:
+        commands = (("git",) if self.git else ()) + (FLASH_COMMANDS if self.flash else ())
         arguments = [*self.command, "-p", "--output-format", "stream-json", "--verbose",
                      "--permission-mode", "acceptEdits",
-                     "--allowedTools", "Read,Edit,Write" + (",Bash(git:*)" if self.git else ""),
-                     "--disallowedTools", ("" if self.git else "Bash,") + "WebFetch,WebSearch,Agent",
+                     "--allowedTools", ",".join(["Read", "Edit", "Write", *(f"Bash({name}:*)" for name in commands)]),
+                     "--disallowedTools", ("" if commands else "Bash,") + "WebFetch,WebSearch,Agent",
                      "--setting-sources", "project", "--strict-mcp-config",
-                     "--append-system-prompt", system_prompt() + (GIT_PROMPT if self.git else "")]
+                     "--append-system-prompt",
+                     system_prompt() + (GIT_PROMPT if self.git else "") + (FLASH_PROMPT if self.flash else "")]
         if self.session_id:
             arguments += ["--resume", self.session_id]
         return arguments

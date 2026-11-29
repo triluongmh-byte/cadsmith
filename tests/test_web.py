@@ -136,6 +136,15 @@ def test_agent_may_run_git_only_when_the_studio_allows_it(tmp_path):
     assert "--git-dir=.publish" not in ClaudeAgent(tmp_path)._arguments()[-1]
 
 
+def test_agent_may_flash_the_board_only_when_the_studio_allows_it(tmp_path):
+    arguments = ClaudeAgent(tmp_path, flash=True)._arguments()
+    allowed = arguments[arguments.index("--allowedTools") + 1]
+    assert allowed == "Read,Edit,Write,Bash(arduino-cli:*),Bash(pio:*),Bash(platformio:*)"
+    assert "Bash" not in arguments[arguments.index("--disallowedTools") + 1]
+    assert "Flashing the board" in arguments[-1] and "--git-dir=.publish" not in arguments[-1]
+    assert "Flashing the board" not in ClaudeAgent(tmp_path)._arguments()[-1]
+
+
 def test_tool_lines_use_paths_relative_to_the_workspace(tmp_path):
     seen = []
     line = json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Write", "input": {"file_path": f"{tmp_path}/model.py"}}]}})

@@ -200,7 +200,7 @@ def describe_problems(report: dict) -> str:
 class Studio:
     def __init__(self, workspace: Path, printer: str = "x1c", agent_command: list[str] | None = None,
                  on_idle: Callable[["Studio"], None] | None = None, agent_git: bool = False,
-                 agent_env: dict[str, str] | None = None):
+                 agent_env: dict[str, str] | None = None, agent_flash: bool = False):
         self.printer = printer
         self.on_idle = on_idle  # told when a turn ends, so the projects folder can be committed
         self._use_folder(workspace.resolve())
@@ -214,7 +214,8 @@ class Studio:
         self._turn_from = 0  # where the running turn's events start
         self.report = None
         self.error = None
-        self.agent = ClaudeAgent(self.workspace, agent_command, self._load_session(), git=agent_git, env=agent_env)
+        self.agent = ClaudeAgent(self.workspace, agent_command, self._load_session(), git=agent_git, env=agent_env,
+                                 flash=agent_flash)
         self._restore_latest()
 
     def _use_folder(self, workspace: Path) -> None:
@@ -502,12 +503,13 @@ class Projects:
     """Every project under one folder, each in a folder named after it. The folder name is its id."""
 
     def __init__(self, root: Path, printer: str = "x1c", agent_command: list[str] | None = None,
-                 git_token: str | None = None, agent_git: bool = False):
+                 git_token: str | None = None, agent_git: bool = False, agent_flash: bool = False):
         self.root = root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.printer, self.agent_command = printer, agent_command
         # An agent allowed to run git gets the same sign-in as the studio's own sync.
         self.agent_git, self.agent_env = agent_git, token_environment(git_token) if agent_git else None
+        self.agent_flash = agent_flash
         self._lock = threading.Lock()
         self._migrate_single_project()
         self.git = GitSync(self.root, git_token)
@@ -550,7 +552,7 @@ class Projects:
 
     def _open(self, path: Path) -> Studio:
         return Studio(path, self.printer, self.agent_command, on_idle=self._turn_ended, agent_git=self.agent_git,
-                      agent_env=self.agent_env)
+                      agent_env=self.agent_env, agent_flash=self.agent_flash)
 
     def _turn_ended(self, studio: Studio) -> None:
         version = studio.report and studio.report.get("version")
@@ -830,9 +832,9 @@ def create_server(projects: Projects, port: int = DEFAULT_PORT) -> ThreadingHTTP
 
 
 def serve(root: Path, port: int = DEFAULT_PORT, printer: str = "x1c", git_token: str | None = None,
-          agent_git: bool = False) -> None:
+          agent_git: bool = False, agent_flash: bool = False) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    projects = Projects(root, printer, git_token=git_token, agent_git=agent_git)
+    projects = Projects(root, printer, git_token=git_token, agent_git=agent_git, agent_flash=agent_flash)
     server = create_server(projects, port)
     for studio in list(projects.studios.values()):
         _background(studio.build_initial)

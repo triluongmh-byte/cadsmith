@@ -118,6 +118,10 @@ project and leaves the projects repository to the studio. With it on, the agent 
 delete files in the project from the shell, and git itself can run other programs, so this is more than
 file editing: turn it on only for projects and repositories you trust.
 
+Add `CADSMITH_AGENT_FLASH=1` to let the agent run `arduino-cli` and PlatformIO (`pio`), so you can ask it to
+compile the firmware and flash the board plugged into this computer. Install one of the two yourself first.
+The agent cannot see the board, so it tells you what to look for after an upload.
+
 The studio pulls when it starts, commits and pushes after every turn, and has a Sync button for
 pulling while it runs. Builds and Claude Code sessions stay on each computer: a pulled model is built
 again there, and the agent gets a recap of the chat instead of its old conversation, so version numbers
