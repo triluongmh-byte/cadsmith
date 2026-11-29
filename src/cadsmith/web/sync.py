@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 
 GIT_TIMEOUT = 120
-IGNORED = ("*/builds/", "*/session.json", "*/.publish/", ".trash/", "__pycache__/", "*.pyc")
+IGNORED = ("*/builds/", "*/session.json", "*/.publish/", ".pio/", ".trash/", "__pycache__/", "*.pyc")
 # Git's default 1 MB buffer makes GitHub answer HTTP 400 to a push that carries an uploaded picture or mesh.
 PUSH = ("-c", "http.postBuffer=268435456", "push", "-q")
 # Both computers only ever append to a conversation, so a merge keeps the lines from each.

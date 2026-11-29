@@ -120,7 +120,8 @@ def _render(args) -> int:
 def _web(args) -> int:
     from cadsmith.web.server import serve
 
-    serve(Path(args.dir).expanduser(), args.port, args.printer, git_token=args.git_token, agent_git=args.agent_git)
+    serve(Path(args.dir).expanduser(), args.port, args.printer, git_token=args.git_token, agent_git=args.agent_git,
+          agent_flash=args.agent_flash)
     return 0
 
 
@@ -176,8 +177,12 @@ def _parser() -> argparse.ArgumentParser:
     web.add_argument("--dir", default=os.environ.get("CADSMITH_HOME") or dotenv.get("CADSMITH_HOME") or "cadsmith-workspace",
                      help="folder holding your projects; defaults to $CADSMITH_HOME. Make it a git repository to sync it")
     # CADSMITH_AGENT_GIT=1 also lets the agent run git, signed in with that token, so it can publish a project.
-    agent_git = os.environ.get("CADSMITH_AGENT_GIT") or dotenv.get("CADSMITH_AGENT_GIT") or ""
-    web.set_defaults(git_token=dotenv.get("GITHUB_TOKEN"), agent_git=agent_git.lower() in ("1", "true", "yes", "on"))
+    # CADSMITH_AGENT_FLASH=1 lets it run arduino-cli and PlatformIO, to compile the firmware and flash the board.
+    def switched_on(name: str) -> bool:
+        return (os.environ.get(name) or dotenv.get(name) or "").lower() in ("1", "true", "yes", "on")
+
+    web.set_defaults(git_token=dotenv.get("GITHUB_TOKEN"), agent_git=switched_on("CADSMITH_AGENT_GIT"),
+                     agent_flash=switched_on("CADSMITH_AGENT_FLASH"))
     web.add_argument("--port", type=int, default=8420)
     web.add_argument("--printer", default=DEFAULT_PRINTER, choices=printers)
     web.set_defaults(run=_web)
