@@ -65,7 +65,7 @@ looks at a picture of what it built, up to twice, and fixes what does not match 
 | Measure by hand | Point at what to change |
 | --- | --- |
 | ![Ruler between two corners](docs/images/studio-ruler.png) | ![Notes pinned on the model](docs/images/studio-note.png) |
-| **Ruler (M).** Click two points on the model. Corners snap, and the label gives the distance with its X, Y and Z parts. Esc removes the last one. | **Note (N).** Click a spot and write what should change there. A numbered pin stays on the part. The notes go out with your next message, each with the part name, the point in millimetres and the way the face points, so the agent edits that spot and leaves the rest alone. |
+| **Ruler (M).** Click two points on the model. Corners snap, and the label gives the distance with its X, Y and Z parts. Esc removes the last one, and turning the ruler off removes them all. | **Note (N).** Click a spot and write what should change there. A numbered pin stays on the part. The notes go out with your next message, each with the part name, the point in millimetres and the way the face points, so the agent edits that spot and leaves the rest alone. |
 | ![Exploded view](docs/images/studio-exploded.png) | ![Technical drawing sheet](docs/images/studio-drawing.png) |
 | **Exploded view.** Parts stacked on the main body lift off in layers, so a lid comes off and what sits inside drops out. Other parts move straight out. | **Drawings.** Every build makes A3 sheets in third-angle projection: the assembly with a parts list, then one sheet per printed part. Scroll to zoom, or open the SVG to print it at scale. |
 
