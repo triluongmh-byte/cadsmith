@@ -56,6 +56,10 @@ ESP32, Servo on AVR and Pico, Adafruit_PWMServoDriver, Adafruit_SSD1306, Adafrui
 named constants for angles and timings at the top. Move servos gradually rather than jumping, and never drive
 them past the angles the mechanism allows. When WIRES changes, check main.cpp still uses macros that exist.
 
+Many 0.96 inch SSD1306 modules are two-colour: rows 0-15 are yellow, the rest blue, with a dark gap between them.
+Anything drawn across row 16 looks cut in two. Keep each line of text and each shape on one side of it: a heading
+no taller than 16 px (text size 2) at the top, everything else from row 18 down. This holds for test sketches too.
+
 A machine should look like one. Show every servo with its servo_horn, the board, the battery, and real fasteners as parts
 (screws through clearance holes into nuts) at each place the structure is bolted together. Make frames open: windows or
 truss cut-outs in the walls so the inside reads, and a top plate with a screen window or service opening rather than a
