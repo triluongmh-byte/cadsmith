@@ -194,6 +194,9 @@ def describe_problems(report: dict) -> str:
     if report.get("plate_error"):
         lines.append(report["plate_error"])
     lines += [f"wiring: {error}" for error in (report.get("wiring") or {}).get("errors", [])]
+    compiled = (report.get("firmware") or {}).get("compile") or {}
+    if compiled.get("status") == "failed":
+        lines.append(f"firmware: {compiled['reason']} for {compiled['fqbn']}:\n{compiled['output']}")
     return "\n".join(lines)
 
 

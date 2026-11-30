@@ -373,6 +373,7 @@ function renderElectric(r){
  }else{
   if(w.errors.length)box.append(el("div","eflag bad",`Fix the ${w.errors.length} wiring error${w.errors.length>1?"s":""} on the Wiring page before you power it up.`));
   box.append(el("div","eflag "+(fw.custom?"ok":"warn"),fw.custom?"The project's own program (firmware/main.cpp).":"Starter program: it only tests the wiring. Tell the agent what the thing should do to get the real program."));
+   const cc=fw.compile;if(cc)box.append(el("div","eflag "+(cc.status==="passed"?"ok":cc.status==="failed"?"bad":"warn"),cc.status==="passed"?`Compiles for ${cc.fqbn}.`:cc.status==="failed"?`Does not compile for ${cc.fqbn}; the agent is asked to fix it.`:`Not compiled here: ${cc.reason}.`));
   if(efile>=fw.files.length)efile=0;const tabs=el("div","ftabs");
   fw.files.forEach((f,i)=>{const b=el("button",i===efile?"hv on":"hv",f.path);b.onclick=()=>{efile=i;renderElectric(r)};tabs.append(b)});
   const copy=el("button","btn hv","Copy");copy.style.cssText="height:28px;margin-left:auto";copy.onclick=()=>navigator.clipboard?.writeText(fw.files[efile].text).then(()=>{copy.textContent="Copied";setTimeout(()=>copy.textContent="Copy",1200)});

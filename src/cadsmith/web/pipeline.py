@@ -14,6 +14,7 @@ import cadquery as cq
 
 from cadsmith.bambu3mf import prepare, write_bambu_3mf
 from cadsmith.electronics import check_wiring
+from cadsmith.electronics.compile import compile_firmware
 from cadsmith.electronics.firmware import BOARDS, FQBN, firmware_files
 from cadsmith.drawing import assembly_sheet, part_sheet
 from cadsmith.export import export_part
@@ -84,8 +85,9 @@ def _wiring_and_firmware(model, workspace: Path, out: Path, name: str) -> tuple[
         for path, text in files.items():
             archive.writestr(f"{folder}/{path}", text)
     board = next(d for d in model.wiring.devices.values() if d.kind in BOARDS)
+    compiled = compile_firmware(files, FQBN.get(board.kind), name)
     return checked.to_dict(), {"board": board.title, "fqbn": FQBN.get(board.kind), "custom": sketch is not None,
-                               "zip": FIRMWARE_ZIP,
+                               "compile": compiled, "zip": FIRMWARE_ZIP,
                                "files": [{"path": path, "text": text} for path, text in files.items()]}
 
 
@@ -123,7 +125,8 @@ def build_version(workspace: Path, version: int, printer_name: str, name: str | 
     drawings = _write_drawings(model, out, name, version)
     assembled = cq.Compound.makeCompound([part.shape for part in model.parts])
     passed = (all(part["check"]["passed"] for part in parts) and all(fit["passed"] for fit in fits)
-              and plate_error is None and (wiring is None or wiring["passed"]))
+              and plate_error is None and (wiring is None or wiring["passed"])
+              and (firmware is None or firmware["compile"]["status"] != "failed"))
     return {"ok": True, "version": version, "passed": passed, "project": name, "parts": parts, "fits": fits,
             "wiring": wiring, "firmware": firmware, "size": _bounds(assembled), "preview": preview, "drawings": drawings,
             "plates": plates, "plate_error": plate_error, "printer": printer.name,
