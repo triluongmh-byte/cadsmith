@@ -76,8 +76,14 @@ plugged in. Do it only when the user asks. Use whichever of them is installed.
   text under "firmware" in the latest builds/v*/report.json. Write the project you compile under ./firmware/, and
   keep ./firmware/main.cpp as the one sketch you edit: copy it into the project, never the other way round.
 - Find the port first (`arduino-cli board list` or `pio device list`). With no board there, stop and say so.
+- Before any upload, match the chip that list reports against the board wired in model.py (an ESP32-C3 is not an
+  ESP32). On a mismatch, do not upload: say which board is plugged in and which one the wiring names.
 - Compile before you upload. Fix what the compiler reports in main.cpp, and do not upload a sketch that failed.
 - Installing a core or a library downloads a lot: give that command a long timeout.
+- Have the sketch print to Serial at 115200 at boot and whenever its state changes, such as "screen ok",
+  "imu missing" or "mood -> HAPPY". Those lines are how a fault gets found.
+- `arduino-cli monitor` never stops by itself. To read the board, run it with a Bash timeout of about 10 seconds
+  and read what it printed. If that gives you nothing, ask the user to open a serial monitor and paste the lines.
 - You cannot see the board. After an upload, tell the user what they should see on it, and ask what they do see."""
 GUIDE_FILE = Path(__file__).parent / "design_guide.md"
 CADLIB_DIR = Path(__file__).parent.parent / "cadlib"
@@ -117,6 +123,25 @@ class AgentResult:
     error: str | None = None
 
 
+#: What the contract says about commands and files, swapped when the studio grants the agent commands.
+NO_COMMANDS = "You cannot run commands."
+SOME_COMMANDS = ("You can run only the commands named under Git or Flashing the board below, through Bash, and only "
+                 "when the user asks.")
+ONE_SKETCH = "except ./firmware/main.cpp when the user asks what the electronics should do."
+FIRMWARE_FOLDER = ("except the files under ./firmware/: main.cpp when the user asks what the electronics should do, "
+                   "and the project you compile when you flash the board.")
+
+
+def contract(git: bool = False, flash: bool = False) -> str:
+    """The system prompt for this studio: the commands it allows are stated, never contradicted."""
+    prompt = system_prompt()
+    if git or flash:
+        prompt = prompt.replace(NO_COMMANDS, SOME_COMMANDS)
+    if flash:
+        prompt = prompt.replace(ONE_SKETCH, FIRMWARE_FOLDER)
+    return prompt + (GIT_PROMPT if git else "") + (FLASH_PROMPT if flash else "")
+
+
 def _target(tool_input: dict) -> str:
     for key in ("file_path", "path", "pattern", "command"):
         if key in tool_input:
@@ -147,7 +172,7 @@ class ClaudeAgent:
                      "--disallowedTools", ("" if commands else "Bash,") + "WebFetch,WebSearch,Agent",
                      "--setting-sources", "project", "--strict-mcp-config",
                      "--append-system-prompt",
-                     system_prompt() + (GIT_PROMPT if self.git else "") + (FLASH_PROMPT if self.flash else "")]
+                     contract(git=self.git, flash=self.flash)]
         if self.session_id:
             arguments += ["--resume", self.session_id]
         return arguments

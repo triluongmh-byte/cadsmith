@@ -145,6 +145,23 @@ def test_agent_may_flash_the_board_only_when_the_studio_allows_it(tmp_path):
     assert "Flashing the board" not in ClaudeAgent(tmp_path)._arguments()[-1]
 
 
+def test_agent_is_not_told_it_cannot_run_the_commands_it_is_allowed(tmp_path):
+    plain = ClaudeAgent(tmp_path)._arguments()[-1]
+    assert "You cannot run commands." in plain
+    for allowed in (ClaudeAgent(tmp_path, git=True), ClaudeAgent(tmp_path, flash=True)):
+        prompt = allowed._arguments()[-1]
+        assert "You cannot run commands." not in prompt
+        assert "You can run only the commands named under Git or Flashing the board" in prompt
+
+
+def test_flashing_agent_may_write_the_firmware_project_and_checks_the_chip_first(tmp_path):
+    prompt = ClaudeAgent(tmp_path, flash=True)._arguments()[-1]
+    assert "except the files under ./firmware/" in prompt
+    assert "match the chip that list reports against the board wired in model.py" in prompt
+    assert "print to Serial at 115200" in prompt
+    assert "except ./firmware/main.cpp when the user asks" in ClaudeAgent(tmp_path, git=True)._arguments()[-1]
+
+
 def test_tool_lines_use_paths_relative_to_the_workspace(tmp_path):
     seen = []
     line = json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Write", "input": {"file_path": f"{tmp_path}/model.py"}}]}})
