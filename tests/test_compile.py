@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -35,6 +36,7 @@ class FakeCli:
         if isinstance(self.compile_result, Exception):
             raise self.compile_result
         self.compiles.append(command)
+        self.listing = sorted(p.name for p in Path(command[-1]).iterdir())
         code, output = self.compile_result
         return SimpleNamespace(returncode=code, stdout="", stderr=output)
 
@@ -50,8 +52,19 @@ def test_a_clean_sketch_passes_and_is_not_compiled_twice(tmp_path):
     assert len(fake.compiles) == 1
     command = fake.compiles[0]
     assert command[1:4] == ["compile", "-b", C3]
-    sketch = tmp_path / "sketches" / "smart_key"
-    assert sorted(p.name for p in sketch.iterdir()) == ["main.cpp", "pins.h", "smart_key.ino"]
+    sketch = Path(command[-1])
+    assert fake.listing == ["main.cpp", "pins.h", f"{sketch.name}.ino"]
+    assert not sketch.exists()  # cleared once compiled; the result is cached
+
+
+def test_projects_whose_names_clash_compile_in_their_own_folders(tmp_path):
+    fake = FakeCli()
+    for project, workspace in (("crab robot", tmp_path / "a"), ("crab-robot.", tmp_path / "b")):
+        compile_firmware({**FILES, "src/main.cpp": FILES["src/main.cpp"] + f"// {project}\n"}, C3, project,
+                         cache=tmp_path, workspace=workspace, run=fake, which=lambda _: "/bin/arduino-cli")
+    sketches = {command[-1] for command in fake.compiles}
+    builds = {command[command.index("--build-path") + 1] for command in fake.compiles}
+    assert len(sketches) == 2 and len(builds) == 2
 
 
 def test_a_sketch_error_fails_with_the_compiler_lines(tmp_path):

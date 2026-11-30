@@ -85,7 +85,7 @@ def _wiring_and_firmware(model, workspace: Path, out: Path, name: str) -> tuple[
         for path, text in files.items():
             archive.writestr(f"{folder}/{path}", text)
     board = next(d for d in model.wiring.devices.values() if d.kind in BOARDS)
-    compiled = compile_firmware(files, FQBN.get(board.kind), name)
+    compiled = compile_firmware(files, FQBN.get(board.kind), name, workspace=workspace)
     return checked.to_dict(), {"board": board.title, "fqbn": FQBN.get(board.kind), "custom": sketch is not None,
                                "compile": compiled, "zip": FIRMWARE_ZIP,
                                "files": [{"path": path, "text": text} for path, text in files.items()]}

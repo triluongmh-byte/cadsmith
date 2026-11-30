@@ -57,7 +57,8 @@ def _installed_cores(cli: str, run: Callable) -> set[str] | None:
 
 
 def compile_firmware(files: dict[str, str], fqbn: str | None, project: str, *, cache: Path | None = None,
-                     run: Callable = subprocess.run, which: Callable = shutil.which) -> dict:
+                     workspace: Path | None = None, run: Callable = subprocess.run,
+                     which: Callable = shutil.which) -> dict:
     """``{"status": "passed" | "failed" | "skipped", "reason", "fqbn", "output"}`` for the generated project."""
     if os.environ.get(SWITCH, "1").strip().lower() in ("0", "false", "no", "off"):
         return _skipped(f"turned off by {SWITCH}", fqbn)
@@ -83,22 +84,27 @@ def compile_firmware(files: dict[str, str], fqbn: str | None, project: str, *, c
         except ValueError:
             pass
 
-    name = re.sub(r"[^A-Za-z0-9_]+", "_", project).strip("_") or "firmware"
-    sketch = root / "sketches" / name
+    # Projects build in parallel and two names can reduce to the same folder ("crab robot", "crab-robot."),
+    # so the sketch folder is named by its content and the build folder by the project's own path.
+    sketch = root / "sketches" / f"s{key}"
+    place = hashlib.sha256(str(workspace or project).encode()).hexdigest()[:8]
+    build = root / "build" / f"{re.sub(r'[^A-Za-z0-9_]+', '_', project).strip('_') or 'firmware'}_{place}"
     shutil.rmtree(sketch, ignore_errors=True)
     sketch.mkdir(parents=True)
-    (sketch / f"{name}.ino").write_text("", encoding="utf-8")  # arduino-cli wants one; the code is in main.cpp
+    (sketch / f"{sketch.name}.ino").write_text("", encoding="utf-8")  # arduino-cli wants one; the code is in main.cpp
     for path, text in files.items():
         if path.endswith((".cpp", ".h", ".hpp", ".c")):
             (sketch / Path(path).name).write_text(text, encoding="utf-8")
     started = time.monotonic()
     try:
-        done = run([cli, "compile", "-b", fqbn, "--build-path", str(root / "build" / name), str(sketch)],
+        done = run([cli, "compile", "-b", fqbn, "--build-path", str(build), str(sketch)],
                    capture_output=True, text=True, timeout=COMPILE_TIMEOUT)
     except subprocess.TimeoutExpired:
         return _skipped(f"compiling took over {COMPILE_TIMEOUT} s", fqbn)
     except OSError as error:
         return _skipped(f"arduino-cli could not run: {error}", fqbn)
+    finally:
+        shutil.rmtree(sketch, ignore_errors=True)  # the result is kept below; the build folder keeps the speed-up
     # Name files as the agent knows them (main.cpp:12), not by the cache folder they were compiled in.
     output = ((done.stdout or "") + (done.stderr or "")).replace(f"{sketch}{os.sep}", "").replace(f"{sketch}/", "")
     if done.returncode == 0:
