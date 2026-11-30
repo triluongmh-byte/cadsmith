@@ -190,6 +190,8 @@ import {toCreasedNormals} from "three/addons/utils/BufferGeometryUtils.js";
 const $=id=>document.getElementById(id),COLORS=[0xe4d9c3,0x9dbfcc,0xcda98a,0xa8ba90,0xc6a2b8,0x8fbdb2],BOUGHT_KINDS=[[/servo|motor/i,0x3f66b5],[/horn/i,0xefeadd],[/board|controller|pcb|esp|pico|nano|zero|lilygo|pca/i,0x2f7d57],[/batter|cell|lipo|pack/i,0x3a404c],[/screw|bolt|nut|washer/i,0x9aa1ab]],BOUGHT_COLOR=0x7c8798,partColor=(r,i)=>{const p=r.parts[i];if(p.bought)return(BOUGHT_KINDS.find(([re])=>re.test(p.name))||[0,BOUGHT_COLOR])[1];return COLORS[r.parts.slice(0,i).filter(x=>!x.bought).length%COLORS.length]},hex=i=>"#"+COLORS[i%COLORS.length].toString(16).padStart(6,"0");
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const projectId=location.pathname.split("/")[2],BASE=`/p/${projectId}`;
+// A Vietnamese or other IME commits its word on Enter: that keydown is part of typing, not a send.
+const composing=e=>e.isComposing||e.keyCode===229;
 const post=async(path,body={})=>{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return{ok:r.ok,status:r.status,data:await r.json().catch(()=>({}))}};
 
 /* 3D */
@@ -279,7 +281,7 @@ function openNoteEditor(h,e){closeNoteEditor();const r=view.getBoundingClientRec
  title.append(el("span","",`on ${h.part}`));input.placeholder="What should change here?";input.setAttribute("aria-label","Note text");row.append(cancel,ok);box.append(title,input,row);
  box.style.left=Math.min(e.clientX-r.left+12,r.width-275)+"px";box.style.top=Math.min(e.clientY-r.top+12,r.height-150)+"px";view.append(box);editing={box,h};input.focus();
  const add=()=>{const t=input.value.trim();if(!t){input.focus();return}addNote(h,t);closeNoteEditor()};ok.onclick=add;cancel.onclick=closeNoteEditor;
- input.onkeydown=k=>{if(k.key==="Enter"&&!k.shiftKey){k.preventDefault();add()}if(k.key==="Escape"){k.stopPropagation();closeNoteEditor()}}}
+ input.onkeydown=k=>{if(k.key==="Enter"&&!k.shiftKey&&!composing(k)){k.preventDefault();add()}if(k.key==="Escape"){k.stopPropagation();closeNoteEditor()}}}
 function addNote(h,text){const dot=makeDot(h.local,true),label=el("div","pin"),note={part:h.part,local:h.local,normal:h.normal,text,dot,label};view.append(label);notes.push(note);attachNote(note);renderNotes()}
 function attachNote(n){(meshes[n.part]||group).add(n.dot)}
 function removeNote(n){n.dot.removeFromParent();n.label.remove();notes.splice(notes.indexOf(n),1);renderNotes()}
@@ -413,7 +415,8 @@ async function poll(){try{const res=await fetch(`${BASE}/api/state?since=${seq}`
  $("agentstate").textContent=busy?"working":"idle";$("stop").hidden=!busy;$("working").textContent=busy?`● Working (${state.elapsed}s${state.queued?` · ${state.queued} queued`:""} · esc to interrupt)`:"";setPlaceholder();$("project").textContent=state.name;document.title=`${state.name} · cadsmith`;
  const a=$("alert");if(state.error){a.hidden=false;a.textContent=(report?"The latest change did not build. Showing the last good version.\n":"The model did not build.\n")+state.error.trim().split("\n").slice(-2).join("\n")}else a.hidden=true;
  if(state.report){report=state.report;if(report.version!==loaded)await loadModel(report);const key=JSON.stringify([report.version,tab,openPart,state.name]);if(key!==lastKey){lastKey=key;render();renderChips(report)}}applyChrome();renderEmpty();renderStatus()}catch(e){$("agentstate").textContent="disconnected"}setTimeout(poll,800)}
-$("text").onkeydown=async e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();const t=$("text").value.trim();if((!t&&!notes.length&&!attachments.length)||uploading)return;const message=attachMessage(notesMessage(t||(attachments.length&&!notes.length?"Here are the files.":"")));$("text").value="";const r=await post(`${BASE}/api/chat`,{message});if(r.ok){clearNotes();setNoting(false);attachments.length=0;renderAttachments()}else{$("text").value=t;addEvent({kind:"error",text:r.data.error||"could not send"})}}};
+let sending=false;  // one message in flight, so a second Enter cannot resend the same notes and files
+$("text").onkeydown=async e=>{if(e.key==="Enter"&&!e.shiftKey&&!composing(e)){e.preventDefault();const t=$("text").value.trim();if((!t&&!notes.length&&!attachments.length)||uploading||sending)return;const message=attachMessage(notesMessage(t||(attachments.length&&!notes.length?"Here are the files.":"")));$("text").value="";sending=true;let r;try{r=await post(`${BASE}/api/chat`,{message})}catch{r={ok:false,data:{error:"could not reach the studio"}}}finally{sending=false}if(r.ok){clearNotes();setNoting(false);attachments.length=0;renderAttachments()}else{$("text").value=t;addEvent({kind:"error",text:r.data.error||"could not send"})}}};
 const stop=()=>post(`${BASE}/api/stop`);$("stop").onclick=stop;addEventListener("keydown",e=>{if(e.key!=="Escape"||$("dlg").open)return;if(editing){closeNoteEditor();return}if(ruling&&page==="3d"&&undoRuling())return;if(busy)stop()});
 
 /* attachments: pictures and STL meshes go to the project's uploads folder and ride along with the next message */
