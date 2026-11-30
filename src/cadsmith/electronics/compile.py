@@ -99,7 +99,8 @@ def compile_firmware(files: dict[str, str], fqbn: str | None, project: str, *, c
         return _skipped(f"compiling took over {COMPILE_TIMEOUT} s", fqbn)
     except OSError as error:
         return _skipped(f"arduino-cli could not run: {error}", fqbn)
-    output = (done.stdout or "") + (done.stderr or "")
+    # Name files as the agent knows them (main.cpp:12), not by the cache folder they were compiled in.
+    output = ((done.stdout or "") + (done.stderr or "")).replace(f"{sketch}{os.sep}", "").replace(f"{sketch}/", "")
     if done.returncode == 0:
         result = {"status": "passed", "reason": "", "fqbn": fqbn, "output": "",
                   "seconds": round(time.monotonic() - started, 1)}
