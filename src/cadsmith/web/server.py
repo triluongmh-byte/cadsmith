@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from cadsmith.stl import StlError, describe_stl
 from cadsmith.web.agent import ClaudeAgent
 from cadsmith.web import slicer as slicer_module
+from cadsmith.electronics.compile import COMPILE_TIMEOUT
 from cadsmith.web.pipeline import MODEL_FILE, PLATES_FILE, REPORT_FILE
 from cadsmith.web.sync import GitSync, SyncError, token_environment
 
@@ -45,7 +46,7 @@ MAX_REPAIRS = 3
 MAX_REVIEWS = 2
 MAX_PRINTING_NOTES = 12
 RECAP_CHARS = 12000
-BUILD_TIMEOUT = 300
+BUILD_TIMEOUT = 300 + COMPILE_TIMEOUT  # the model's own build, plus compiling its firmware
 DEFAULT_PORT = 8420
 SERVED_SUFFIXES = {".stl": "model/stl", ".step": "application/step", ".3mf": "model/3mf", ".py": "text/plain; charset=utf-8",
                    ".svg": "image/svg+xml", ".zip": "application/zip"}
