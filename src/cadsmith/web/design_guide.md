@@ -16,12 +16,29 @@ Anything with motors, electronics, moving joints, or described as a robot, mecha
 parts. It is never one sculpted solid that merely resembles the thing. Build it in this order:
 
 1. The frame or chassis that carries the load and locates everything.
-2. Bought devices placed on it: servos, boards, batteries, each in a pocket or on standoffs, with screw access.
+2. Bought devices placed on it: servos, boards, batteries, each held by a rack or pocket, with screw access.
+   Inside a case or shell, that holder is a separate rack glued in, never a pad cast into the wall (see below).
 3. Joints: for each one, name the axis, the actuator or pin, and what supports the other side.
 4. Moving links, each its own part, attached to the shaft or pin in the assembled pose.
 5. Covers last. A cover must not be what holds a device in place.
 
 Leave room inside for wires and connectors, and an opening to run them.
+
+## Racks inside a case
+
+The user glues holders in with CA glue (502), so inside a case, shell, hull or enclosure do not grow solid pads,
+standoffs, bosses or ledges out of the walls or floor. Make each holder a separate printed part, a rack:
+
+- One rack per device or group (board, battery, screen, sensor), named for it: rack_mcu, rack_battery, rack_screen.
+- Give it a flat glue foot of at least 8 x 8 mm against a flat inner face of the case, with a fillet or chamfer where
+  it meets the rack. The foot never sits on a curved or sloped face.
+- The device fixes to the rack, not to the case: screw holes, clips or a snug pocket on the rack.
+- Declare each glue joint as Fit("case", "rack_mcu", seat="z"), with the axis normal to the glued face, so the faces
+  may touch. Every other side keeps the usual clearance.
+- Print racks flat on their foot; they are small, so they print fast and can be reprinted if a measurement was off.
+- Say in your final message which rack glues where, so the user can place them.
+
+Screw bosses that join the case halves together, and servo seats that carry load, stay part of the structure.
 
 ## Wiring
 
