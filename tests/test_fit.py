@@ -98,3 +98,16 @@ def test_plain_stack_on_a_seat_passes():
     result = check_fits(pair(box(10, 10, 10), box(10, 10, 10, at=(0, 0, 10)), Fit("a", "b", 0.3, seat="z")))[0]
     assert result.passed
     assert result.measured is None
+
+
+@pytest.mark.parametrize("order", ["case first", "block first"])
+def test_block_sunk_into_a_shelled_floor_is_an_overlap_in_either_order(order):
+    # OCCT returns only open shells for case & block here, so the overlap must be measured both ways.
+    case = cq.Workplane("XY").box(50, 50, 20, centered=(True, True, False)).faces(">Z").shell(-2).val()
+    block = box(10, 10, 6, at=(0, 0, 3))  # spans z 0..6, the floor is z 0..2: 200 mm3 inside it
+    parts = [Part("case", case), Part("block", block)]
+    if order == "block first":
+        parts.reverse()
+    result = check_fits(Model("m", parts, [Fit("case", "block", seat="z")]))[0]
+    assert not result.passed
+    assert result.overlap_mm3 == pytest.approx(200, rel=0.01)

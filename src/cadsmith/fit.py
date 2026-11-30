@@ -38,8 +38,12 @@ class FitResult:
 
 
 def _overlap(a, b) -> float:
-    common = a.intersect(b)
-    return float(sum(solid.Volume() for solid in common.Solids()))
+    """Shared volume. OCCT's common can come back as open shells for one argument order and
+    real solids for the other (a block sunk into a shelled floor does this), so take both."""
+    def solids(common) -> float:
+        return float(sum(solid.Volume() for solid in common.Solids()))
+    shared = solids(a.intersect(b))
+    return shared if shared > MIN_OVERLAP_MM3 else solids(b.intersect(a))
 
 
 def _closest(a, b):
