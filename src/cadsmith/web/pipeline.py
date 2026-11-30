@@ -14,7 +14,7 @@ import cadquery as cq
 
 from cadsmith.bambu3mf import prepare, write_bambu_3mf
 from cadsmith.electronics import check_wiring
-from cadsmith.electronics.firmware import BOARDS, firmware_files
+from cadsmith.electronics.firmware import BOARDS, FQBN, firmware_files
 from cadsmith.drawing import assembly_sheet, part_sheet
 from cadsmith.export import export_part
 from cadsmith.fit import check_fits
@@ -83,8 +83,9 @@ def _wiring_and_firmware(model, workspace: Path, out: Path, name: str) -> tuple[
     with zipfile.ZipFile(out / FIRMWARE_ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
         for path, text in files.items():
             archive.writestr(f"{folder}/{path}", text)
-    board = next(d.title for d in model.wiring.devices.values() if d.kind in BOARDS)
-    return checked.to_dict(), {"board": board, "custom": sketch is not None, "zip": FIRMWARE_ZIP,
+    board = next(d for d in model.wiring.devices.values() if d.kind in BOARDS)
+    return checked.to_dict(), {"board": board.title, "fqbn": FQBN.get(board.kind), "custom": sketch is not None,
+                               "zip": FIRMWARE_ZIP,
                                "files": [{"path": path, "text": text} for path, text in files.items()]}
 
 

@@ -53,13 +53,17 @@ Declare the modules and every wire in model.py so the build checks them:
 
 - Name a device after its part when it has one (servo_hip above is also a BOUGHT part), so the model and wiring agree.
 - A wire is two or more "device.pin" names; list a power or ground bus as one tuple.
-- Kinds: esp32_devkit, arduino_nano, arduino_uno, pi_pico, SG90, MG90S, MG996R, pca9685, ssd1306, mpu6050, hc_sr04,
-  potentiometer, button, switch, cell_18650, pack_2s_18650, aa_4, usb_power_bank, lm2596, mp1584, ams1117_3v3.
-  For anything else, pick the nearest kind and say so.
+- Kinds: esp32_devkit, esp32_c3_supermini, arduino_nano, arduino_uno, pi_pico, SG90, MG90S, MG996R, pca9685,
+  ssd1306, mpu6050, hc_sr04, ws2812b (settings: count), ttp223, potentiometer, button, switch, cell_18650,
+  pack_2s_18650, aa_4, usb_power_bank, lm2596, mp1584, ams1117_3v3.
+- Use the kind of the board the user actually has: the pin map, the checks and the compiled firmware all follow it.
+  Never stand a module in for another of a different sort (a servo for an LED, a button for a powered touch pad).
+  When nothing fits, leave that module out of DEVICES and WIRES, and give its wiring in your message instead.
 - Power servos from a battery through a buck converter, never from the board's 3V3 or 5V pin, and join every ground.
 - More than about six servos: use a pca9685 on I2C instead of one board pin each.
 - The checks report wrong pins, wrong voltages, overloaded supplies and 5 V signals into 3.3 V pins. Fix every error.
-- In your final message, give the user the pin map as a short table, since they wire it by hand from that.
+- In your final message, give the user the pin map as a short table, since they wire it by hand from that. Name each
+  pin by the label printed on the board (G, 5V, 3V3, 21), never by counting pins along the header.
 
 ## Firmware
 

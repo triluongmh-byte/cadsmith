@@ -106,6 +106,23 @@ def esp32_devkit() -> DeviceType:
     return DeviceType("esp32_devkit", "ESP32 DevKit (30 pin)", pins, logic=3.3, feeds={"3V3": "VIN"}, aliases=aliases)
 
 
+def esp32_c3_supermini() -> DeviceType:
+    """ESP32-C3 Super Mini: 16 pins, USB-C on the chip's own USB serial, blue LED on GPIO8 (lit when low)."""
+    strap, serial = {2, 8, 9}, {20, 21}
+    pins: dict[str, Pin] = {}
+    aliases: dict[str, str] = {"rx": "GPIO20", "tx": "GPIO21", "5v": "5V", "vin": "5V", "3.3v": "3V3", "g": "GND"}
+    for n in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21):
+        caps = set(IO) | ({"adc"} if n <= 5 else set())
+        notes = ({"adc2"} if n == 5 else set()) | ({"strap"} if n in strap else set()) | (
+            {"serial"} if n in serial else set())
+        name = f"GPIO{n}"
+        pins[name] = Pin("gpio", caps=frozenset(caps), notes=frozenset(notes))
+        aliases.update({f"io{n}": name, f"g{n}": name, str(n): name})
+    pins.update({"3V3": Pin("supply", 3.3, ma=500), "5V": Pin("vbus", 5.0, 3.6, 6.0, ma=120), "GND": GND})
+    return DeviceType("esp32_c3_supermini", "ESP32-C3 Super Mini", pins, logic=3.3, feeds={"3V3": "5V"},
+                      aliases=aliases)
+
+
 def _atmega(kind: str, title: str, analog: int, vin: tuple[float, float], v33_ma: float) -> DeviceType:
     pwm = {3, 5, 6, 9, 10, 11}
     pins: dict[str, Pin] = {}
@@ -187,6 +204,24 @@ def hc_sr04() -> DeviceType:
     return DeviceType("hc_sr04", "HC-SR04 ultrasonic sensor", pins)
 
 
+def ws2812b(count: int = 1) -> DeviceType:
+    """WS2812B addressable RGB LEDs (a single LED, a stick or a strip): 60 mA each at full white."""
+    if not isinstance(count, int) or count < 1:
+        raise TypeError("count must be a whole number of LEDs")
+    pins = {"DIN": Pin("in", needs=_set("out")), "DOUT": Pin("out", 5.0),
+            "5V": Pin("load", None, 3.5, 5.3, ma=60 * count), "GND": GND}
+    title = "WS2812B RGB LED" if count == 1 else f"WS2812B RGB LEDs x{count}"
+    return DeviceType("ws2812b", title, pins, aliases={"di": "DIN", "in": "DIN", "do": "DOUT", "vcc": "5V",
+                                                       "vdd": "5V", "+5v": "5V"})
+
+
+def ttp223() -> DeviceType:
+    """TTP223 touch pad module. It needs power on VCC; OUT goes high, at VCC, while touched."""
+    pins = {"VCC": Pin("load", None, 2.0, 5.5, ma=1), "GND": GND, "OUT": Pin("out", volts_from="VCC")}
+    return DeviceType("ttp223", "TTP223 touch pad", pins, aliases={"i/o": "OUT", "io": "OUT", "sig": "OUT",
+                                                                    "vin": "VCC"})
+
+
 def potentiometer() -> DeviceType:
     """Ends A and B go to a supply and ground; the wiper's voltage tops out at what A is fed."""
     pins = {"A": Pin("passive"), "B": Pin("passive"), "W": Pin("out", needs=_set("adc"), volts_from="A")}
@@ -246,11 +281,13 @@ def ams1117_3v3() -> DeviceType:
 
 
 KINDS: dict[str, Callable[..., DeviceType]] = {
-    "esp32_devkit": esp32_devkit, "arduino_nano": arduino_nano, "arduino_uno": arduino_uno, "pi_pico": pi_pico,
+    "esp32_devkit": esp32_devkit, "esp32_c3_supermini": esp32_c3_supermini, "arduino_nano": arduino_nano,
+    "arduino_uno": arduino_uno, "pi_pico": pi_pico,
     "SG90": lambda: servo("SG90"), "MG90S": lambda: servo("MG90S"), "MG996R": lambda: servo("MG996R"),
-    "pca9685": pca9685, "ssd1306": ssd1306, "mpu6050": mpu6050, "hc_sr04": hc_sr04, "potentiometer": potentiometer,
-    "button": button, "switch": switch, "cell_18650": cell_18650, "pack_2s_18650": pack_2s_18650, "aa_4": aa_4,
-    "usb_power_bank": usb_power_bank, "lm2596": lm2596, "mp1584": mp1584, "ams1117_3v3": ams1117_3v3,
+    "pca9685": pca9685, "ssd1306": ssd1306, "mpu6050": mpu6050, "hc_sr04": hc_sr04, "ws2812b": ws2812b,
+    "ttp223": ttp223, "potentiometer": potentiometer, "button": button, "switch": switch, "cell_18650": cell_18650,
+    "pack_2s_18650": pack_2s_18650, "aa_4": aa_4, "usb_power_bank": usb_power_bank, "lm2596": lm2596,
+    "mp1584": mp1584, "ams1117_3v3": ams1117_3v3,
 }
 
 
