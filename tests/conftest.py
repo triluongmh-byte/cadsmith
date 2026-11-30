@@ -14,3 +14,9 @@ def open_box():
         return cq.Workplane("XY").box(length, width, height).faces(">Z").shell(-wall).val()
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def _no_firmware_compile(monkeypatch):
+    """Builds in tests do not shell out to arduino-cli; test_compile.py turns it back on where it needs it."""
+    monkeypatch.setenv("CADSMITH_FIRMWARE_CHECK", "0")
