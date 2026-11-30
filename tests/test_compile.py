@@ -110,3 +110,4 @@ def test_real_compile_of_the_c3_starter_and_of_a_sketch_using_a_pin_pins_h_lacks
         '#include <Arduino.h>\n#include "pins.h"\nvoid setup() { pinMode(PIN_TOUCH, INPUT); }\nvoid loop() {}\n'))
     result = compile_firmware(wrong, C3, "key", cache=tmp_path)
     assert result["status"] == "failed" and "PIN_TOUCH" in result["output"]
+    assert "main.cpp:3:" in result["output"] and str(tmp_path) not in result["output"]
