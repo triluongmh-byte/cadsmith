@@ -22,6 +22,8 @@ class Part:
     quantity: int = 1
     down: str | None = None
     bought: bool = False
+    #: What the part is, such as "ESP32-C3 SuperMini", for the callouts in the viewer.
+    label: str | None = None
 
 
 @dataclass(frozen=True)

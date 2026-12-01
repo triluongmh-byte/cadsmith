@@ -24,6 +24,9 @@ All dimensions go in a Params class at the top. Optional module-level settings:
 - ORIENT = {"name": "-Z"}, the face that goes on the print bed.
 - QUANTITY = {"name": 2}, copies to print.
 - BOUGHT = {"name"}, parts that are bought, not printed.
+- LABELS = {"name": "ESP32-C3 SuperMini"}, what a part is, shown with an arrow in the viewer. Label each module
+  the user buys (board, servo, sensor, screen, battery) with its real name, and the main printed parts with a short
+  role such as "Servo bracket". Leave screws, nuts and horns out; of several identical parts, label one.
 Helpers are in cadsmith.cadlib; their signatures are listed below.
 
 After every turn the model is built and measured for you: walls under 0.8 mm fail, and every pair of parts needs 0.3 mm
