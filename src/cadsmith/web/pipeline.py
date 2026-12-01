@@ -107,7 +107,7 @@ def build_version(workspace: Path, version: int, printer_name: str, name: str | 
             check = dict(NOT_PRINTED)
         else:
             check = check_part(part.name, part.shape, bed=bed, down=part.down).to_dict()
-        parts.append({"name": part.name, "quantity": part.quantity, "bought": part.bought, "size": _bounds(part.shape),
+        parts.append({"name": part.name, "quantity": part.quantity, "bought": part.bought, "label": part.label, "size": _bounds(part.shape),
                       "check": check})
     fits = [result.to_dict() for result in check_fits(model)]
     wiring, firmware = _wiring_and_firmware(model, workspace, out, name)

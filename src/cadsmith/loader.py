@@ -13,6 +13,7 @@ A shape is a ``cq.Workplane``, ``cq.Shape`` or ``cq.Assembly``. Optional module-
 - ``ORIENT``: ``{name: "-Z"}``, the face that goes on the bed;
 - ``QUANTITY``: ``{name: 2}``, copies to print;
 - ``BOUGHT``: a collection of part names that are bought, not printed;
+- ``LABELS``: ``{name: "ESP32-C3 SuperMini"}``, what a part is, shown as a callout in the viewer;
 - ``DEVICES`` and ``WIRES``: the bought electronics and how they are wired; see
   :mod:`cadsmith.electronics.wiring`.
 """
@@ -94,7 +95,10 @@ def load_model(path: str | Path) -> Model:
     orient = getattr(module, "ORIENT", {})
     quantity = getattr(module, "QUANTITY", {})
     bought = set(getattr(module, "BOUGHT", ()))
-    for setting, values in (("ORIENT", orient), ("QUANTITY", quantity), ("BOUGHT", bought)):
+    labels = getattr(module, "LABELS", {})
+    if not isinstance(labels, dict):
+        raise ModelError("LABELS must be a dict of {part name: what it is}")
+    for setting, values in (("ORIENT", orient), ("QUANTITY", quantity), ("BOUGHT", bought), ("LABELS", labels)):
         unknown = sorted(set(values) - set(geometry))
         if unknown:
             raise ModelError(f"{setting} names unknown parts {unknown}")
@@ -107,7 +111,7 @@ def load_model(path: str | Path) -> Model:
         if not isinstance(count, int) or count < 1:
             raise ModelError(f"{name}: QUANTITY must be a positive integer, got {count!r}")
         parts.append(Part(name=str(name), shape=to_shape(value, str(name)), quantity=count, down=down,
-                          bought=str(name) in bought))
+                          bought=str(name) in bought, label=(str(labels[name]).strip() or None) if name in labels else None))
     if len(bought) == len(parts):
         raise ModelError("every part is BOUGHT, so there is nothing to print")
     wiring = None
