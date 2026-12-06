@@ -153,6 +153,17 @@ def repair_prompt(report: dict, problems: str) -> str:
     return f"The model you just wrote did not pass.{look} Fix these problems in model.py:\n{problems}"
 
 
+#: Bought parts that need no callout in the viewer: fasteners and the small fittings that come with a module.
+UNLABELLED = re.compile(r"screw|bolt|nut|washer|horn|insert|standoff|spacer|rivet", re.IGNORECASE)
+
+
+def unlabelled_modules(report: dict) -> list[str]:
+    """The bought modules, when the model labels none of its parts; empty once it has LABELS."""
+    if any(part.get("label") for part in report["parts"]):
+        return []
+    return [part["name"] for part in report["parts"] if part.get("bought") and not UNLABELLED.search(part["name"])]
+
+
 def printing_notes(report: dict) -> str:
     """What passed the checks but would still make the print worse."""
     notes = [f"{part['name']}: {warning}" for part in report["parts"] for warning in part["check"]["warnings"]]
@@ -165,6 +176,11 @@ def printing_notes(report: dict) -> str:
     if wiring:
         text += ("\nWiring notes from the checks. Fix any that would damage a module or stop it working:\n"
                  + "\n".join(wiring[:MAX_PRINTING_NOTES]) + "\n")
+    modules = unlabelled_modules(report)
+    if modules:
+        text += ("\nThe model has no LABELS, so the viewer cannot point out its parts. Add LABELS to model.py: the real "
+                 "name of each of these bought modules, one label for a set of identical ones, and a short role for the "
+                 "main printed parts:\n" + ", ".join(modules[:MAX_PRINTING_NOTES]) + "\n")
     return text
 
 
