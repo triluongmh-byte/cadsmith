@@ -11,6 +11,7 @@ import pytest
 from cadsmith.loader import ModelError, load_model
 from cadsmith.web.agent import system_prompt
 from cadsmith.web.pipeline import build_version
+from cadsmith.web.server import review_prompt
 
 PAGE = Path(__file__).resolve().parents[1] / "src" / "cadsmith" / "web" / "static" / "index.html"
 MODEL = """import cadquery as cq
@@ -69,3 +70,19 @@ console.log(JSON.stringify(shown));"""
     assert all(14 <= c["y"] <= 386 for c in placed)
     assert all(c["x"] + c["w"] <= 300 - 40 and c["knee"] > c["end"] for c in left)  # clear of the model, arrow inward
     assert all(c["x"] >= 700 and c["x"] + c["w"] <= 990 and c["knee"] < c["end"] for c in right)
+
+
+def _report(*parts):
+    return {"version": 3, "size": [40, 40, 30], "preview": "preview.png",
+            "parts": [{"name": name, "bought": bought, "label": label, "check": {"warnings": []}}
+                      for name, bought, label in parts]}
+
+
+def test_the_review_asks_for_labels_until_the_model_has_some():
+    unlabelled = _report(("shell", False, None), ("esp32", True, None), ("servo_left", True, None),
+                         ("screw_1", True, None), ("nut_1", True, None), ("horn_left", True, None))
+    prompt = review_prompt(unlabelled, "a pet robot")
+    assert "Add LABELS to model.py" in prompt and "esp32, servo_left\n" in prompt  # no screws, nuts or horns
+    labelled = _report(("shell", False, None), ("esp32", True, "ESP32 DevKit"), ("servo_left", True, None))
+    assert "LABELS" not in review_prompt(labelled, "a pet robot")
+    assert "LABELS" not in review_prompt(_report(("shell", False, None), ("screw_1", True, None)), "a box")
