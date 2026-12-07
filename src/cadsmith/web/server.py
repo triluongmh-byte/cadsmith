@@ -27,7 +27,7 @@ from cadsmith.stl import StlError, describe_stl
 from cadsmith.web.agent import ClaudeAgent
 from cadsmith.web import slicer as slicer_module
 from cadsmith.electronics.compile import COMPILE_TIMEOUT
-from cadsmith.web.pipeline import MODEL_FILE, PLATES_FILE, REPORT_FILE
+from cadsmith.web.pipeline import MODEL_FILE, PLATES_FILE, PROGRESS_FILE, REPORT_FILE
 from cadsmith.web.sync import GitSync, SyncError, token_environment
 
 logger = logging.getLogger("cadsmith.web")
@@ -217,6 +217,51 @@ def describe_problems(report: dict) -> str:
     return "\n".join(lines)
 
 
+#: Output of a build that died before its report because the studio's own Python is broken, not the model.
+BROKEN_PYTHON = re.compile(r"ModuleNotFoundError|ImportError|dyld|No such file or directory")
+SLOW_STEPS = 6
+_repairing = threading.Lock()
+
+
+def slow_steps(progress: Path, stopped_at: float) -> str:
+    """The build steps that took longest, from the progress file, slowest first."""
+    try:
+        steps = [(float(at), step) for at, _, step in
+                 (line.partition("\t") for line in progress.read_text(encoding="utf-8").splitlines()) if step]
+    except (OSError, ValueError):
+        return ""
+    if not steps:
+        return ""
+    ends = [at for at, _ in steps[1:]] + [stopped_at]
+    took = [(end - at, step, end == stopped_at) for (at, step), end in zip(steps, ends)]
+    took = sorted((t for t in took if t[0] >= 1), key=lambda t: -t[0])[:SLOW_STEPS]
+    return "\n".join(f"- {step}: {seconds:.0f} s" + (" (still running when the build was stopped)" if last else "")
+                      for seconds, step, last in took)
+
+
+def repair_python() -> str | None:
+    """Reinstall the studio's Python environment with uv. Returns why it could not, or None once it is back."""
+    import cadsmith
+
+    root = Path(cadsmith.__file__).resolve().parents[2]
+    if not (root / "pyproject.toml").is_file():
+        return f"cadsmith is not installed from a source folder ({root})"
+    uv = shutil.which("uv") or next((str(path) for path in (Path.home() / ".local" / "bin" / "uv",
+                                                            Path("/opt/homebrew/bin/uv")) if path.is_file()), None)
+    if uv is None:
+        return "uv is not installed"
+    env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
+    with _repairing:  # projects build in parallel; one reinstall serves them all
+        try:
+            done = subprocess.run([uv, "sync"], cwd=root, env=env, capture_output=True, text=True, timeout=900)
+        except (OSError, subprocess.SubprocessError) as error:
+            return f"uv sync could not run: {error}"
+    if done.returncode != 0:
+        return f"uv sync failed: {(done.stderr or done.stdout)[-1500:]}"
+    logger.warning("reinstalled the studio's Python environment in %s", root)
+    return None
+
+
 class Studio:
     def __init__(self, workspace: Path, printer: str = "x1c", agent_command: list[str] | None = None,
                  on_idle: Callable[["Studio"], None] | None = None, agent_git: bool = False,
@@ -381,18 +426,40 @@ class Studio:
                     "queued": len(self.pending),
                     "workspace": str(self.workspace), "id": self.id, "name": self.name, "empty": self.is_empty}
 
+    def _build_once(self, version: int) -> dict:
+        failed = {"ok": False, "version": version, "passed": False}
+        try:
+            done = subprocess.run([sys.executable, "-m", "cadsmith.web.pipeline", str(self.workspace), str(version),
+                                   self.printer, self.name], capture_output=True, text=True, timeout=BUILD_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            steps = slow_steps(self.builds / f"v{version}" / PROGRESS_FILE, BUILD_TIMEOUT)
+            return {**failed, "slow": True, "error": (
+                f"the build took over {BUILD_TIMEOUT} s and was stopped. Make the slow parts cheaper to build: "
+                "a helix or sweep can become stacked rings or a simple tube, a shape used several times can be "
+                "built once and copied, and fillets, text and many small booleans cost the most."
+                + (f"\nThe slowest steps:\n{steps}" if steps else ""))}
+        except OSError as error:  # the interpreter itself is gone, such as a deleted .venv
+            return {**failed, "studio": True, "error": f"the studio's Python could not start: {error}"}
+        try:
+            return json.loads((self.builds / f"v{version}" / REPORT_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            output = (done.stderr or done.stdout or "")[-2000:]
+            return {**failed, "studio": bool(BROKEN_PYTHON.search(output)),
+                    "error": f"the build stopped before writing its report:\n{output}"}
+
     def build(self) -> dict:
-        """Build the model as the next version and publish it if it produced geometry."""
+        """Build the model as the next version and publish it if it produced geometry.
+
+        When the studio's own Python is broken it is reinstalled and the build tried once more, since the
+        agent can neither cause nor fix that from the project folder."""
         versions = self._versions()
         version = (versions[-1] if versions else 0) + 1
-        try:
-            subprocess.run([sys.executable, "-m", "cadsmith.web.pipeline", str(self.workspace), str(version), self.printer, self.name],
-                           capture_output=True, timeout=BUILD_TIMEOUT)
-            report = json.loads((self.builds / f"v{version}" / REPORT_FILE).read_text(encoding="utf-8"))
-        except subprocess.TimeoutExpired:
-            report = {"ok": False, "version": version, "passed": False, "error": f"the build took over {BUILD_TIMEOUT} s"}
-        except (OSError, ValueError) as error:
-            report = {"ok": False, "version": version, "passed": False, "error": str(error)}
+        report = self._build_once(version)
+        if report.get("studio"):
+            self.emit("note", "The studio's Python is broken, not the model. Reinstalling it with uv sync.")
+            reason = repair_python()
+            report = self._build_once(version) if reason is None else {**report, "error": f"{report['error']}\n"
+                                                                       f"Reinstalling it did not work: {reason}"}
         with self._lock:
             if report.get("ok"):
                 self.report, self.error = report, None
@@ -494,7 +561,11 @@ class Studio:
                 if not result.ok:
                     self.emit("error", "Stopped." if result.error == "stopped" else result.error)
                     return
-                if self.is_empty or self.model.read_bytes() == before:
+                # A model whose last build failed, or that changed since it was built (such as a build that broke
+                # before a restart), is built again even when the agent only talked: the user may have fixed the cause.
+                unbuilt = prompt is message and (self.error is not None
+                                                 or (self.report is not None and not self._build_matches_model()))
+                if self.is_empty or (self.model.read_bytes() == before and not unbuilt):
                     if problems:
                         self.emit("error", f"v{report['version']} still has problems:\n{problems}")
                     elif reviews:
@@ -503,6 +574,10 @@ class Studio:
             self.emit("build", "the model and run every check")
             report = self.build()
             problems = describe_problems(report)
+            if report.get("studio"):  # nothing in model.py to fix
+                self.emit("error", f"v{report['version']} could not be built because the studio itself is broken:\n"
+                                   f"{report['error']}")
+                return
             if problems:
                 if message is None or repairs == MAX_REPAIRS:
                     self.emit("error", f"v{report['version']} still has problems:\n{problems}")
