@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import sys
+import time
 import traceback
 import zipfile
 from pathlib import Path
@@ -28,6 +29,8 @@ from cadsmith.render import render_preview
 MODEL_FILE = "model.py"
 PLATES_FILE = "plates.3mf"
 REPORT_FILE = "report.json"
+#: One line per build step, "<seconds since start>\t<step>", so a build that runs out of time can say where it went.
+PROGRESS_FILE = "progress.txt"
 PREVIEW_FILE = "preview.png"
 DRAWING_FILE = "drawing.svg"
 FIRMWARE_ZIP = "firmware.zip"
@@ -42,6 +45,18 @@ def _bounds(shape) -> list[float]:
     return [round(box.xlen, 2), round(box.ylen, 2), round(box.zlen, 2)]
 
 
+class Progress:
+    """Notes each step of the build as it starts."""
+
+    def __init__(self, out: Path):
+        self.file, self.started = out / PROGRESS_FILE, time.monotonic()
+        self.file.write_text("", encoding="utf-8")
+
+    def __call__(self, step: str) -> None:
+        with self.file.open("a", encoding="utf-8") as handle:
+            handle.write(f"{time.monotonic() - self.started:.1f}\t{step}\n")
+
+
 def _write_preview(model, out: Path) -> str | None:
     """Draw the sheet the agent reviews. The build is still good if this fails."""
     try:
@@ -52,7 +67,7 @@ def _write_preview(model, out: Path) -> str | None:
     return PREVIEW_FILE
 
 
-def _write_drawings(model, out: Path, name: str, version: int) -> list[dict]:
+def _write_drawings(model, out: Path, name: str, version: int, step=lambda _: None) -> list[dict]:
     """Technical drawing sheets: the assembly, then each printed part. Any that fail are left out."""
     printed = model.printed
     sheets = [("assembly", None, DRAWING_FILE)] if len(model.parts) > 1 else []
@@ -60,6 +75,7 @@ def _write_drawings(model, out: Path, name: str, version: int) -> list[dict]:
     done = []
     for index, (label, part, file) in enumerate(sheets, start=1):
         number = f"{index}/{len(sheets)}"
+        step(f"drawing the sheet of {label}")
         try:
             text = (assembly_sheet(model, name, f"v{version}", number) if part is None
                     else part_sheet(part, name, f"v{version}", number))
@@ -99,19 +115,26 @@ def build_version(workspace: Path, version: int, printer_name: str, name: str | 
     printer = get_printer(printer_name)
     name = name or workspace.name
     bed = (printer.width, printer.depth, printer.height)
+    step = Progress(out)
+    step("running model.py")
     model = load_model(workspace / MODEL_FILE)
     parts = []
     for part in model.parts:
+        step(f"exporting {part.name}")
         export_part(part.shape, part.name, out)
         if part.bought:
             check = dict(NOT_PRINTED)
         else:
+            step(f"checking how {part.name} prints")
             check = check_part(part.name, part.shape, bed=bed, down=part.down).to_dict()
         parts.append({"name": part.name, "quantity": part.quantity, "bought": part.bought, "label": part.label, "size": _bounds(part.shape),
                       "check": check})
+    step("checking the fits")
     fits = [result.to_dict() for result in check_fits(model)]
+    step("checking the wiring and compiling the firmware")
     wiring, firmware = _wiring_and_firmware(model, workspace, out, name)
     plates, plate_error = [], None
+    step("arranging the plates")
     try:
         arranged = arrange([item for item in prepare(model, printer)], printer, project=name)
         write_bambu_3mf(arranged, printer, out / PLATES_FILE)
@@ -121,8 +144,10 @@ def build_version(workspace: Path, version: int, printer_name: str, name: str | 
                   for plate in arranged]
     except ValueError as error:
         plate_error = str(error)
+    step("drawing the preview")
     preview = _write_preview(model, out)
-    drawings = _write_drawings(model, out, name, version)
+    drawings = _write_drawings(model, out, name, version, step)
+    step("done")
     assembled = cq.Compound.makeCompound([part.shape for part in model.parts])
     passed = (all(part["check"]["passed"] for part in parts) and all(fit["passed"] for fit in fits)
               and plate_error is None and (wiring is None or wiring["passed"])
