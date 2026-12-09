@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -27,7 +28,7 @@ from cadsmith.stl import StlError, describe_stl
 from cadsmith.web.agent import ClaudeAgent
 from cadsmith.web import slicer as slicer_module
 from cadsmith.electronics.compile import COMPILE_TIMEOUT
-from cadsmith.web.pipeline import MODEL_FILE, PLATES_FILE, PROGRESS_FILE, REPORT_FILE
+from cadsmith.web.pipeline import CPU_LIMIT, MODEL_FILE, PLATES_FILE, PROGRESS_FILE, REPORT_FILE
 from cadsmith.web.sync import GitSync, SyncError, token_environment
 
 logger = logging.getLogger("cadsmith.web")
@@ -46,7 +47,9 @@ MAX_REPAIRS = 3
 MAX_REVIEWS = 2
 MAX_PRINTING_NOTES = 12
 RECAP_CHARS = 12000
-BUILD_TIMEOUT = 300 + COMPILE_TIMEOUT  # the model's own build, plus compiling its firmware
+BUILD_CPU = 300  # processor seconds the model's own build may use; the system stops it past that
+# The clock limit leaves room for a computer busy with other work, which slows a build without it doing more.
+BUILD_TIMEOUT = 3 * BUILD_CPU + COMPILE_TIMEOUT
 DEFAULT_PORT = 8420
 SERVED_SUFFIXES = {".stl": "model/stl", ".step": "application/step", ".3mf": "model/3mf", ".py": "text/plain; charset=utf-8",
                    ".svg": "image/svg+xml", ".zip": "application/zip"}
@@ -223,13 +226,18 @@ SLOW_STEPS = 6
 _repairing = threading.Lock()
 
 
+def read_progress(progress: Path) -> list[tuple[float, str]]:
+    """``(processor seconds, step)`` for each step the build started."""
+    try:
+        rows = [line.split("\t") for line in progress.read_text(encoding="utf-8").splitlines()]
+        return [(float(row[0]), row[-1]) for row in rows if len(row) >= 2]
+    except (OSError, ValueError):
+        return []
+
+
 def slow_steps(progress: Path, stopped_at: float) -> str:
     """The build steps that took longest, from the progress file, slowest first."""
-    try:
-        steps = [(float(at), step) for at, _, step in
-                 (line.partition("\t") for line in progress.read_text(encoding="utf-8").splitlines()) if step]
-    except (OSError, ValueError):
-        return ""
+    steps = read_progress(progress)
     if not steps:
         return ""
     ends = [at for at, _ in steps[1:]] + [stopped_at]
@@ -428,24 +436,38 @@ class Studio:
 
     def _build_once(self, version: int) -> dict:
         failed = {"ok": False, "version": version, "passed": False}
+        progress = self.builds / f"v{version}" / PROGRESS_FILE
         try:
             done = subprocess.run([sys.executable, "-m", "cadsmith.web.pipeline", str(self.workspace), str(version),
-                                   self.printer, self.name], capture_output=True, text=True, timeout=BUILD_TIMEOUT)
+                                   self.printer, self.name], capture_output=True, text=True, timeout=BUILD_TIMEOUT,
+                                  env={**os.environ, CPU_LIMIT: str(BUILD_CPU)})
         except subprocess.TimeoutExpired:
-            steps = slow_steps(self.builds / f"v{version}" / PROGRESS_FILE, BUILD_TIMEOUT)
-            return {**failed, "slow": True, "error": (
-                f"the build took over {BUILD_TIMEOUT} s and was stopped. Make the slow parts cheaper to build: "
-                "a helix or sweep can become stacked rings or a simple tube, a shape used several times can be "
-                "built once and copied, and fillets, text and many small booleans cost the most."
-                + (f"\nThe slowest steps:\n{steps}" if steps else ""))}
+            used = (read_progress(progress) or [(0.0, "")])[-1][0]
+            if hasattr(signal, "SIGXCPU") and used < BUILD_CPU:  # the processor limit would have stopped a heavy model
+                return {**failed, "busy": True, "error": (
+                    f"the computer is too busy: after {BUILD_TIMEOUT} s the build had had only about {used:.0f} s of "
+                    "processor time, so other programs are using the processor. Close the heavy ones and send any "
+                    "message to build again.")}
+            return self._too_slow(failed, progress, BUILD_TIMEOUT)
         except OSError as error:  # the interpreter itself is gone, such as a deleted .venv
             return {**failed, "studio": True, "error": f"the studio's Python could not start: {error}"}
         try:
             return json.loads((self.builds / f"v{version}" / REPORT_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
+            if -done.returncode in {getattr(signal, "SIGXCPU", None), getattr(signal, "SIGKILL", None)}:
+                return self._too_slow(failed, progress, BUILD_CPU)
             output = (done.stderr or done.stdout or "")[-2000:]
             return {**failed, "studio": bool(BROKEN_PYTHON.search(output)),
                     "error": f"the build stopped before writing its report:\n{output}"}
+
+    @staticmethod
+    def _too_slow(failed: dict, progress: Path, limit: float) -> dict:
+        steps = slow_steps(progress, limit)
+        return {**failed, "slow": True, "error": (
+            f"the build needed over {limit:.0f} s of processor time and was stopped. Make the slow parts cheaper to "
+            "build: a helix or sweep can become stacked rings or a simple tube, a shape used several times can be "
+            "built once and copied, and fillets, text and many small booleans cost the most."
+            + (f"\nThe slowest steps, in processor seconds:\n{steps}" if steps else ""))}
 
     def build(self) -> dict:
         """Build the model as the next version and publish it if it produced geometry.
@@ -574,8 +596,8 @@ class Studio:
             self.emit("build", "the model and run every check")
             report = self.build()
             problems = describe_problems(report)
-            if report.get("studio"):  # nothing in model.py to fix
-                self.emit("error", f"v{report['version']} could not be built because the studio itself is broken:\n"
+            if report.get("studio") or report.get("busy"):  # nothing in model.py to fix
+                self.emit("error", f"v{report['version']} could not be built, and not because of the model:\n"
                                    f"{report['error']}")
                 return
             if problems:
