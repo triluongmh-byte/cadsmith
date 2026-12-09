@@ -69,7 +69,7 @@ def test_a_busy_computer_is_not_blamed_on_the_model(tmp_path, monkeypatch):
     studio.send("a block")
     wait_idle(studio)
     assert kinds(studio) == ["user", "text", "build", "error"]  # no repair prompt: the model is fine
-    assert "computer is too busy" in studio.events[-1]["text"] and "only about 12 s" in studio.events[-1]["text"]
+    assert "computer is too busy" in studio.events[-1]["text"] and "still while checking how wheel prints" in studio.events[-1]["text"]
 
 
 @pytest.mark.skipif(not hasattr(signal, "SIGXCPU"), reason="needs a processor time limit")

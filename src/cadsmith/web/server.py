@@ -442,12 +442,13 @@ class Studio:
                                    self.printer, self.name], capture_output=True, text=True, timeout=BUILD_TIMEOUT,
                                   env={**os.environ, CPU_LIMIT: str(BUILD_CPU)})
         except subprocess.TimeoutExpired:
-            used = (read_progress(progress) or [(0.0, "")])[-1][0]
-            if hasattr(signal, "SIGXCPU") and used < BUILD_CPU:  # the processor limit would have stopped a heavy model
+            if hasattr(signal, "SIGXCPU"):  # the processor limit would have stopped a heavy model before this
+                steps = read_progress(progress)
+                at = f" while {steps[-1][1]}" if steps else ""
                 return {**failed, "busy": True, "error": (
-                    f"the computer is too busy: after {BUILD_TIMEOUT} s the build had had only about {used:.0f} s of "
-                    "processor time, so other programs are using the processor. Close the heavy ones and send any "
-                    "message to build again.")}
+                    f"the computer is too busy: after {BUILD_TIMEOUT} s the build was still{at} and within its "
+                    f"{BUILD_CPU} s of processor time, so other programs are taking the processor. Close the heavy "
+                    "ones (see Activity Monitor, sorted by % CPU) and send any message to build again.")}
             return self._too_slow(failed, progress, BUILD_TIMEOUT)
         except OSError as error:  # the interpreter itself is gone, such as a deleted .venv
             return {**failed, "studio": True, "error": f"the studio's Python could not start: {error}"}
