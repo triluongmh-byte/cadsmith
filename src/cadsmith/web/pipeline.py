@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -29,8 +30,11 @@ from cadsmith.render import render_preview
 MODEL_FILE = "model.py"
 PLATES_FILE = "plates.3mf"
 REPORT_FILE = "report.json"
-#: One line per build step, "<seconds since start>\t<step>", so a build that runs out of time can say where it went.
+#: One line per build step, "<processor seconds>\t<clock seconds>\t<step>", so a build that runs out of time
+#: can say where it went. Processor time is what the build itself used, however busy the computer is.
 PROGRESS_FILE = "progress.txt"
+#: Set by the studio: the processor seconds the build may use before the system stops it.
+CPU_LIMIT = "CADSMITH_BUILD_CPU"
 PREVIEW_FILE = "preview.png"
 DRAWING_FILE = "drawing.svg"
 FIRMWARE_ZIP = "firmware.zip"
@@ -54,7 +58,19 @@ class Progress:
 
     def __call__(self, step: str) -> None:
         with self.file.open("a", encoding="utf-8") as handle:
-            handle.write(f"{time.monotonic() - self.started:.1f}\t{step}\n")
+            handle.write(f"{time.process_time():.1f}\t{time.monotonic() - self.started:.1f}\t{step}\n")
+
+
+def limit_cpu() -> None:
+    """Have the system stop this process once it has used the studio's processor budget (SIGXCPU)."""
+    seconds = os.environ.get(CPU_LIMIT, "")
+    if not seconds.isdigit():
+        return
+    try:
+        import resource
+    except ImportError:  # Windows: the studio's clock timeout is the only limit
+        return
+    resource.setrlimit(resource.RLIMIT_CPU, (int(seconds), int(seconds) + 30))
 
 
 def _write_preview(model, out: Path) -> str | None:
@@ -160,6 +176,7 @@ def build_version(workspace: Path, version: int, printer_name: str, name: str | 
 
 def main(argv: list[str]) -> int:
     workspace, version, printer, name = Path(argv[0]), int(argv[1]), argv[2], argv[3]
+    limit_cpu()
     try:
         report = build_version(workspace, version, printer, name)
     except Exception:  # a model file can raise anything; the report carries it back to the agent
