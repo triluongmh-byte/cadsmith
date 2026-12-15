@@ -46,6 +46,8 @@ uv run cadsmith fit    examples/lidded_box.py            # clearance between par
 uv run cadsmith wiring my_robot.py                       # pins, voltages and power budget of DEVICES/WIRES
 uv run cadsmith plate  examples/*.py -o out/desk.3mf --name desk --printer x1c
 uv run cadsmith render examples/lidded_box.py -o out     # PNG preview
+uv run cadsmith parts search pi 5                        # find a bought part on step.parts
+uv run cadsmith parts measure raspberry_pi_5             # its size, holes and bosses, read off the STEP file
 ```
 
 `check` and `fit` exit with status 1 when a part fails, so they can gate a script. Add `--json` for
@@ -78,6 +80,11 @@ diameters, and an isometric view:
 looks at pictures, so you can mark a problem on a screenshot or show a photo of a part to match. An STL,
 such as a figure sculpted in Blender or made by an image-to-3D tool, becomes a solid the agent can size,
 put on a base, or cut a peg hole into.
+
+**Bought parts.** For a board, servo or module cadsmith has no sizes for, the agent looks it up on
+[step.parts](https://www.step.parts) and measures the STEP file instead of guessing. Only the search words and
+part ids are sent. The files stay in `~/.cache/cadsmith/parts` (or `CADSMITH_PARTS_CACHE`), outside your projects,
+because many carry their own licences. They are community models, so measure the real part before a tight fit.
 
 Other controls: **D** shows or hides the overall sizes, the compass in the lower left turns the view to
 look along an axis, the eye button shows through parts, and the Plates page shows how parts are laid
@@ -129,7 +136,7 @@ can differ between computers. Two computers may chat in one project, but if both
 before syncing, nothing is merged and the Sync button says so; sort it out with git in that folder.
 
 The chat uses your signed-in [Claude Code](https://claude.com/claude-code) command line, limited to
-reading and editing files in the workspace. The page is served on localhost only and refuses requests
+reading and editing files in the workspace and looking up bought parts. The page is served on localhost only and refuses requests
 from other sites. Files from a build are served with a sandbox policy, so a model cannot run script in
 the page. Set `CADSMITH_GRAYLOG=host:port` to send a log of each POST to Graylog.
 
