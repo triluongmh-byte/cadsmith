@@ -1,4 +1,4 @@
-"""Command line: build, check, fit, wiring, plate, render, web."""
+"""Command line: build, check, fit, wiring, plate, render, parts, web."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from cadsmith import __version__
+from cadsmith import catalog
 from cadsmith.bambu3mf import make_project
 from cadsmith.dotenv import read_env
 from cadsmith.electronics import check_wiring
@@ -117,6 +118,18 @@ def _render(args) -> int:
     return 0
 
 
+def _parts_search(args) -> int:
+    found = catalog.search(" ".join(args.query), args.limit)
+    print(json.dumps(found, indent=2, ensure_ascii=False) if args.json else catalog.describe_search(found))
+    return 0 if found["items"] else 1
+
+
+def _parts_measure(args) -> int:
+    part = catalog.measure(args.id)
+    print(json.dumps(part, indent=2, ensure_ascii=False) if args.json else catalog.describe_measurement(part))
+    return 0
+
+
 def _web(args) -> int:
     from cadsmith.web.server import serve
 
@@ -170,6 +183,18 @@ def _parser() -> argparse.ArgumentParser:
     render.add_argument("model")
     render.add_argument("-o", "--out", default="out")
     render.set_defaults(run=_render)
+
+    parts = commands.add_parser("parts", help="find a bought part on step.parts and measure its STEP file")
+    actions = parts.add_subparsers(dest="action", required=True)
+    find = actions.add_parser("search", help="parts matching every word")
+    find.add_argument("query", nargs="+")
+    find.add_argument("--limit", type=int, default=10)
+    find.add_argument("--json", action="store_true")
+    find.set_defaults(run=_parts_search)
+    measure = actions.add_parser("measure", help="overall size, bodies, holes and bosses of one part")
+    measure.add_argument("id", help="the id a search gives, such as raspberry_pi_5")
+    measure.add_argument("--json", action="store_true")
+    measure.set_defaults(run=_parts_measure)
 
     web = commands.add_parser("web", help="open the local studio: chat on the right, live preview on the left")
     # A .env here may hold CADSMITH_HOME and GITHUB_TOKEN. The token goes to git only, never to the agent.

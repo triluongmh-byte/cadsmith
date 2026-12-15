@@ -17,6 +17,12 @@ def open_box():
 
 
 @pytest.fixture(autouse=True)
+def _own_parts_cache(monkeypatch, tmp_path_factory):
+    """Keep the parts cache of whoever runs the tests out of them."""
+    monkeypatch.setenv("CADSMITH_PARTS_CACHE", str(tmp_path_factory.mktemp("parts")))
+
+
+@pytest.fixture(autouse=True)
 def _no_firmware_compile(monkeypatch):
     """Builds in tests do not shell out to arduino-cli; test_compile.py turns it back on where it needs it."""
     monkeypatch.setenv("CADSMITH_FIRMWARE_CHECK", "0")

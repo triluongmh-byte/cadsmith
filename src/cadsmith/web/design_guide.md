@@ -101,7 +101,22 @@ parts and rounded hubs at the joints. Use fewer only when asked or when the enve
 
 Use cadsmith.cadlib.components for servos, boards, 18650 cells, screws and nuts. Its dimensions are nominal, so say the
 user should measure theirs before a tight print. Cut a servo's seat with servo_cutout using the same placement as the
-servo. Other devices: use the size you are confident of, build a plain envelope, and state it as an assumption.
+servo. 
+
+For a device that is not there, look it up before you guess a size. The search tool of the parts server finds it on
+step.parts (every word must match, so start with the model name alone and try other spellings), and measure reads the
+overall size, the bodies, and the holes and bosses with their positions off its STEP file. Take a size from the first
+of these that has it:
+
+1. What the user measured or told you.
+2. cadsmith.cadlib.components and tables.
+3. measure. Search results are often a different part with a similar name: check the maker and model first.
+4. The size you are confident of, stated as an assumption.
+
+Positions from measure are in the STEP file's own axes, which may not lie flat: read which axis is the thickness and
+turn the numbers to suit your part. Put them in Params with the part's id in a comment, and build a light envelope from
+them: the main block, its mounting holes and whatever sticks out. Never import the STEP file. Tell the user which
+sizes came from step.parts. When the lookup fails or finds nothing, go on to the next source and say so.
 
 ## Fits, which are checked
 

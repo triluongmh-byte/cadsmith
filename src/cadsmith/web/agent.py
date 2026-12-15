@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import shutil
 import subprocess
+import sys
 import threading
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable
+
+from cadsmith import catalog
 
 AGENT_TIMEOUT = 2700  # a large assembly can take the agent well over 15 minutes
 SYSTEM_PROMPT = """You write and edit a parametric 3D-printable CadQuery model in ./model.py. It is the only file you
@@ -145,8 +149,26 @@ def contract(git: bool = False, flash: bool = False) -> str:
     return prompt + (GIT_PROMPT if git else "") + (FLASH_PROMPT if flash else "")
 
 
+#: The parts lookup is a tool of its own, so it works without giving the agent a shell.
+PARTS_TOOLS = ("mcp__parts__search", "mcp__parts__measure")
+
+
+def _parts_config() -> Path:
+    """The file that tells Claude Code how to start the parts lookup. A file, because Windows mangles JSON arguments."""
+    # -I: the server starts in the project folder, and must not import a module from there.
+    server = {"command": sys.executable, "args": ["-I", "-c", "from cadsmith.parts_server import main; main()"]}
+    override = os.environ.get("CADSMITH_PARTS_CACHE")
+    if override:
+        server["env"] = {"CADSMITH_PARTS_CACHE": override}
+    path = catalog.cache_dir() / "mcp.json"
+    text = json.dumps({"mcpServers": {"parts": server}}).encode()
+    if not path.exists() or path.read_bytes() != text:
+        catalog.write_file(path, text)
+    return path
+
+
 def _target(tool_input: dict) -> str:
-    for key in ("file_path", "path", "pattern", "command"):
+    for key in ("file_path", "path", "pattern", "command", "query", "id"):
         if key in tool_input:
             return str(tool_input[key])
     return ""
@@ -171,9 +193,9 @@ class ClaudeAgent:
         commands = (("git",) if self.git else ()) + (FLASH_COMMANDS if self.flash else ())
         arguments = [*self.command, "-p", "--output-format", "stream-json", "--verbose",
                      "--permission-mode", "acceptEdits",
-                     "--allowedTools", ",".join(["Read", "Edit", "Write", *(f"Bash({name}:*)" for name in commands)]),
+                     "--allowedTools", ",".join(["Read", "Edit", "Write", *PARTS_TOOLS, *(f"Bash({name}:*)" for name in commands)]),
                      "--disallowedTools", ("" if commands else "Bash,") + "WebFetch,WebSearch,Agent",
-                     "--setting-sources", "project", "--strict-mcp-config",
+                     "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", str(_parts_config()),
                      "--append-system-prompt",
                      contract(git=self.git, flash=self.flash)]
         if self.session_id:
